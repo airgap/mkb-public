@@ -1,13 +1,43 @@
 #!/usr/bin/env bash
-# Native (no-Docker) self-contained MKB: surreal + caddy on loopback. Linux/macOS.
-# Fallback for machines without Docker — the Docker Compose path (../setup.sh) is
-# the primary one. Surrealist isn't bundled here; use the desktop app.
+# Fully-local, self-contained MKB — NO Docker. Installs pinned surreal + caddy into
+# a local prefix ($STATE/bin), runs them on loopback, applies schema/seed. Linux/macOS.
+# Nothing is installed system-wide; remove $STATE to wipe everything. Surrealist isn't
+# bundled (needs Docker) — use the desktop app pointed at the local DB.
 set -euo pipefail
 cd "$(dirname "$0")/.."                 # selfhost/
 REPO="$(cd .. && pwd)"
 STATE="${MKB_STATE:-$HOME/.mkb-local}"
+BIN="$STATE/bin"
 HUB_PORT="${HUB_PORT:-8080}"; SURREAL_PORT="${SURREAL_PORT:-8000}"
-mkdir -p "$STATE"
+SURREAL_VER="${SURREAL_VER:-v2.3.10}"; CADDY_VER="${CADDY_VER:-2.8.4}"
+mkdir -p "$BIN"
+export PATH="$BIN:$PATH"
+
+# ── detect platform ──
+case "$(uname -s)" in
+  Linux)  SOS=linux;  COS=linux ;;
+  Darwin) SOS=darwin; COS=mac ;;
+  *) echo "unsupported OS: $(uname -s) (Linux/macOS only)"; exit 1 ;;
+esac
+case "$(uname -m)" in
+  x86_64|amd64) ARCH=amd64 ;;
+  aarch64|arm64) ARCH=arm64 ;;
+  *) echo "unsupported arch: $(uname -m)"; exit 1 ;;
+esac
+
+# ── install pinned binaries into $BIN (skip if already there) ──
+if [ ! -x "$BIN/surreal" ]; then
+  echo "installing surreal $SURREAL_VER -> $BIN"
+  curl -fsSL "https://download.surrealdb.com/$SURREAL_VER/surreal-$SURREAL_VER.$SOS-$ARCH.tgz" \
+    | tar -xz -C "$BIN" surreal
+  chmod +x "$BIN/surreal"
+fi
+if [ ! -x "$BIN/caddy" ]; then
+  echo "installing caddy $CADDY_VER -> $BIN"
+  curl -fsSL "https://github.com/caddyserver/caddy/releases/download/v$CADDY_VER/caddy_${CADDY_VER}_${COS}_${ARCH}.tar.gz" \
+    | tar -xz -C "$BIN" caddy
+  chmod +x "$BIN/caddy"
+fi
 
 # ── secrets (generated once) ──
 if [ ! -f "$STATE/env" ]; then
@@ -16,10 +46,6 @@ if [ ! -f "$STATE/env" ]; then
 fi
 set -a; . "$STATE/env"; set +a
 export MKB_VIEWER_B64="$(printf 'viewer:%s' "$VIEWER_PASS" | base64 | tr -d '\n')"
-
-# ── binaries ──
-command -v surreal >/dev/null || { echo "surreal not found — install: curl -fsSL https://install.surrealdb.com | sh"; exit 1; }
-command -v caddy   >/dev/null || { echo "caddy not found — install the single binary from https://caddyserver.com/download and re-run"; exit 1; }
 
 END="http://127.0.0.1:$SURREAL_PORT"
 
@@ -31,12 +57,16 @@ if ! curl -fsS "$END/health" >/dev/null 2>&1; then
   for _ in $(seq 1 40); do curl -fsS "$END/health" >/dev/null 2>&1 && break; sleep 0.5; done
 fi
 
-# ── schema + seed-once + viewer ──
-for f in 00_namespace 01_core 02_topology 03_vector; do
-  surreal import --endpoint "$END" -u root -p "$SURREAL_PASS" --ns mkb --db mkb "$REPO/schema/$f.surql"
-done
-COUNT=$(printf 'SELECT count() FROM host GROUP ALL;' | surreal sql --endpoint "$END" -u root -p "$SURREAL_PASS" --ns mkb --db mkb 2>/dev/null | grep -oE 'count: [0-9]+' | grep -oE '[0-9]+' | head -1 || true)
-[ "${COUNT:-0}" -gt 0 ] 2>/dev/null || surreal import --endpoint "$END" -u root -p "$SURREAL_PASS" --ns mkb --db mkb "$REPO/seed/homelab.surql"
+# ── schema + seed (only on a fresh DB) + viewer (always, idempotent) ──
+if printf 'INFO FOR DB;' | surreal sql --endpoint "$END" -u root -p "$SURREAL_PASS" --ns mkb --db mkb 2>/dev/null | grep -q 'DEFINE TABLE host'; then
+  echo "schema already present — skipping schema + seed"
+else
+  for f in 00_namespace 01_core 02_topology 03_vector; do
+    surreal import --endpoint "$END" -u root -p "$SURREAL_PASS" --ns mkb --db mkb "$REPO/schema/$f.surql"
+  done
+  surreal import --endpoint "$END" -u root -p "$SURREAL_PASS" --ns mkb --db mkb "$REPO/seed/homelab.surql"
+  echo "schema + seed applied"
+fi
 printf "DEFINE USER viewer ON ROOT PASSWORD '%s' ROLES VIEWER;\n" "$VIEWER_PASS" | surreal sql --endpoint "$END" -u root -p "$SURREAL_PASS" >/dev/null
 
 # ── caddy (serves the hub, injects viewer auth for /sql) ──
@@ -64,14 +94,18 @@ cat > "$STATE/Caddyfile" <<EOF
 	}
 }
 EOF
-caddy stop >/dev/null 2>&1 || true
-caddy start --config "$STATE/Caddyfile" --adapter caddyfile
+# restart caddy via explicit pid control (no admin API needed)
+[ -f "$STATE/caddy.pid" ] && kill "$(cat "$STATE/caddy.pid")" 2>/dev/null || true
+nohup caddy run --config "$STATE/Caddyfile" --adapter caddyfile >"$STATE/caddy.log" 2>&1 &
+echo $! > "$STATE/caddy.pid"
+for _ in $(seq 1 20); do curl -fsS "http://127.0.0.1:$HUB_PORT/" >/dev/null 2>&1 && break; sleep 0.3; done
 
 cat <<EOF
 
-MKB (native) is up:
+MKB (fully local, no Docker) is up:
   Hub: http://localhost:$HUB_PORT/
   DB:  ws://localhost:$SURREAL_PORT/rpc   (root password in $STATE/env)
+  Binaries: $BIN  (surreal $SURREAL_VER, caddy $CADDY_VER — nothing installed system-wide)
   Surrealist: desktop app https://surrealist.app -> ws://localhost:$SURREAL_PORT/rpc, ns mkb, db mkb
   Stop: ./native/down.sh
 EOF

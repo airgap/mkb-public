@@ -41,16 +41,13 @@ imp() { DC exec -T surreal /surreal import --endpoint http://localhost:8000 \
 runsql() { DC exec -T surreal /surreal sql --endpoint http://localhost:8000 \
   --username root --password "$SURREAL_PASS" --ns mkb --db mkb 2>/dev/null; }
 
-# ── 4. schema (idempotent) ──
-for f in 00_namespace 01_core 02_topology 03_vector; do imp "/bootstrap/schema/$f.surql"; done
-echo "schema applied"
-
-# ── 5. seed once (skip if hosts already exist) ──
-COUNT=$(printf 'SELECT count() FROM host GROUP ALL;' | runsql | grep -oE 'count: [0-9]+' | grep -oE '[0-9]+' | head -1 || true)
-if [ "${COUNT:-0}" -gt 0 ] 2>/dev/null; then
-  echo "data present (${COUNT} hosts) — skipping seed"
+# ── 4. schema + seed (only on a fresh DB) ──
+if printf 'INFO FOR DB;' | runsql | grep -q 'DEFINE TABLE host'; then
+  echo "schema already present — skipping schema + seed"
 else
-  imp /bootstrap/seed/homelab.surql; echo "seeded homelab"
+  for f in 00_namespace 01_core 02_topology 03_vector; do imp "/bootstrap/schema/$f.surql"; done
+  imp /bootstrap/seed/homelab.surql
+  echo "schema + seed applied"
 fi
 
 # ── 6. read-only viewer user for the hub ──

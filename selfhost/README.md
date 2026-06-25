@@ -1,7 +1,7 @@
 # Self-contained MKB
 
 A standalone MKB instance — SurrealDB + schema/seed + the hub UI + Surrealist — running
-entirely on one machine with its own local data. Independent of the tailnet `mkb` host.
+entirely on one machine with its own local data. Independent of the tailnet `mkb` droplet.
 
 Clone the repo first (the scripts read `../schema`, `../seed`, `../web/hub`).
 
@@ -30,17 +30,23 @@ In Surrealist, add a connection: `ws://localhost:8000/rpc`, user `root` (passwor
 What runs: `surreal` (v2.3.10, SurrealKV in a named volume) + `surrealist` + `caddy`
 (serves the hub, injects a read-only `viewer` user for `/sql` so the UI carries no creds).
 
-## Native (no Docker)
+## Native (no Docker) — fully self-contained
 
-Fallback for machines without Docker (Linux/macOS). Needs the `surreal` and `caddy`
-binaries on PATH (the script tells you how to get them). Surrealist isn't bundled — use
-the desktop app from https://surrealist.app pointed at `ws://localhost:8000/rpc`.
+For machines without Docker (Linux/macOS). **Nothing needs to be pre-installed** — the
+script downloads pinned `surreal` + `caddy` binaries into `~/.mkb-local/bin` (a local
+prefix, no sudo, nothing system-wide), then runs them on loopback and applies schema/seed.
 
 ```bash
 cd selfhost
-./native/up.sh       # surreal + caddy on loopback; data in ~/.mkb-local
+./native/up.sh       # installs surreal+caddy locally, starts DB + hub; data in ~/.mkb-local
 ./native/down.sh     # stop
 ```
+
+Open `http://localhost:8080/`. Re-runnable (skips install + schema if already done).
+`rm -rf ~/.mkb-local` wipes everything — binaries and data. Surrealist isn't bundled here
+(it needs Docker); use the desktop app from https://surrealist.app pointed at
+`ws://localhost:8000/rpc`. Override `MKB_STATE`, `HUB_PORT`, `SURREAL_PORT`,
+`SURREAL_VER`, `CADDY_VER` via env.
 
 ## MCP (Claude Code)
 
