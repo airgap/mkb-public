@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+# Quick setup for a self-contained MKB instance (Docker Compose).
+# Idempotent: safe to re-run. Brings up surreal + Surrealist + hub, applies
+# schema, seeds once, creates the read-only `viewer` user.
+set -euo pipefail
+cd "$(dirname "$0")"
+
+command -v docker >/dev/null || { echo "docker not found — install Docker, or use ./native/up.sh"; exit 1; }
+DC() { docker compose "$@"; }
+
+# ── 1. .env with generated secrets on first run ──
+if [ ! -f .env ]; then
+  cp .env.example .env
+  gen() { openssl rand -hex 16 2>/dev/null || head -c16 /dev/urandom | od -An -tx1 | tr -d ' \n'; }
+  sed -i.bak "s/^SURREAL_PASS=.*/SURREAL_PASS=$(gen)/; s/^VIEWER_PASS=.*/VIEWER_PASS=$(gen)/" .env && rm -f .env.bak
+  echo "generated .env with random secrets"
+fi
+set -a; . ./.env; set +a
+
+# base64("viewer:<pass>") for Caddy's /sql auth injection
+B64=$(printf 'viewer:%s' "$VIEWER_PASS" | base64 | tr -d '\n')
+if grep -q '^MKB_VIEWER_B64=' .env; then
+  sed -i.bak "s|^MKB_VIEWER_B64=.*|MKB_VIEWER_B64=$B64|" .env && rm -f .env.bak
+else
+  echo "MKB_VIEWER_B64=$B64" >> .env
+fi
+export MKB_VIEWER_B64="$B64"
+
+# ── 2. bring up services ──
+DC up -d
+
+# ── 3. wait for surreal ──
+printf "waiting for surreal"
+for _ in $(seq 1 40); do
+  [ "$(DC ps surreal --format '{{.Health}}' 2>/dev/null)" = "healthy" ] && break
+  printf "."; sleep 1
+done; echo
+
+imp() { DC exec -T surreal /surreal import --endpoint http://localhost:8000 \
+  --username root --password "$SURREAL_PASS" --namespace mkb --database mkb "$1" >/dev/null; }
+runsql() { DC exec -T surreal /surreal sql --endpoint http://localhost:8000 \
+  --username root --password "$SURREAL_PASS" --ns mkb --db mkb 2>/dev/null; }
+
+# ── 4. schema (idempotent) ──
+for f in 00_namespace 01_core 02_topology 03_vector; do imp "/bootstrap/schema/$f.surql"; done
+echo "schema applied"
+
+# ── 5. seed once (skip if hosts already exist) ──
+COUNT=$(printf 'SELECT count() FROM host GROUP ALL;' | runsql | grep -oE 'count: [0-9]+' | grep -oE '[0-9]+' | head -1 || true)
+if [ "${COUNT:-0}" -gt 0 ] 2>/dev/null; then
+  echo "data present (${COUNT} hosts) — skipping seed"
+else
+  imp /bootstrap/seed/homelab.surql; echo "seeded homelab"
+fi
+
+# ── 6. read-only viewer user for the hub ──
+printf "DEFINE USER viewer ON ROOT PASSWORD '%s' ROLES VIEWER;\n" "$VIEWER_PASS" | runsql >/dev/null
+echo "viewer user ready"
+
+cat <<EOF
+
+MKB is up (self-contained):
+  Hub:        http://localhost:${HUB_PORT:-8080}/
+  Surrealist: http://localhost:${SURREALIST_PORT:-8443}/
+              (add connection: ws://localhost:${SURREAL_PORT:-8000}/rpc, user root, ns mkb, db mkb)
+  DB / MCP:   ws://localhost:${SURREAL_PORT:-8000}/rpc
+
+Stop with ./teardown.sh   (add -v to also delete the data volume)
+MCP for Claude Code: see ./mcp.json
+EOF

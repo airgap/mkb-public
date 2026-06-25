@@ -1,0 +1,57 @@
+# Self-contained MKB instance. Run via ./setup.sh (which generates .env, brings
+# this up, and applies schema/seed). Standalone — its own local data volume,
+# unrelated to the tailnet `mkb` host. Ports bound to 127.0.0.1 only.
+name: mkb
+
+services:
+  # surrealdb runs as uid 65532 (distroless nonroot); make the fresh named
+  # volume writable by it before surreal starts.
+  volperms:
+    image: caddy:2.8.4-alpine
+    user: root
+    entrypoint: ["sh", "-c", "chown -R 65532:65532 /data"]
+    volumes:
+      - mkb-data:/data
+    restart: "no"
+
+  surreal:
+    image: surrealdb/surrealdb:v2.3.10
+    command: start --user root --pass ${SURREAL_PASS} --bind 0.0.0.0:8000 surrealkv:/data/mkb.db
+    depends_on:
+      volperms:
+        condition: service_completed_successfully
+    volumes:
+      - mkb-data:/data
+      - ../schema:/bootstrap/schema:ro
+      - ../seed:/bootstrap/seed:ro
+    ports:
+      - "127.0.0.1:${SURREAL_PORT:-8000}:8000"   # for Surrealist + the MCP wrapper
+    healthcheck:
+      test: ["CMD", "/surreal", "is-ready", "--endpoint", "http://localhost:8000"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+  surrealist:
+    image: surrealdb/surrealist:3.9.3
+    ports:
+      - "127.0.0.1:${SURREALIST_PORT:-8443}:8080"
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2.8.4-alpine
+    depends_on:
+      surreal:
+        condition: service_healthy
+    environment:
+      MKB_VIEWER_B64: ${MKB_VIEWER_B64}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ../web/hub:/srv/hub:ro
+    ports:
+      - "127.0.0.1:${HUB_PORT:-8080}:80"
+    restart: unless-stopped
+
+volumes:
+  mkb-data:

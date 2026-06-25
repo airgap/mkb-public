@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Reference copy of /usr/local/bin/start-mkb-surreal on the `mkb` host.
+# Binds SurrealDB to mkb's CURRENT tailnet IP (resolved at start) — never 0.0.0.0
+# (public host). Creds come from /etc/mkb/surreal.env via systemd.
+set -euo pipefail
+BIND_IP="$(tailscale ip -4 2>/dev/null | head -1)"
+[ -n "${BIND_IP:-}" ] || { echo "no tailscale IPv4 yet" >&2; exit 1; }
+mkdir -p /root/.mkb
+exec surreal start --bind "${BIND_IP}:8000" surrealkv:/root/.mkb/mkb.db

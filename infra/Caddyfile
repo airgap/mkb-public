@@ -1,0 +1,50 @@
+# Reference copy of /etc/caddy/Caddyfile on the `mkb` host (mode 640).
+# Caddy serves the static hub + Surrealist and reverse-proxies the DB; `tailscale
+# serve` terminates HTTPS in front of it (so auto_https is off here).
+#
+# __VIEWER_B64__ = base64("viewer:<password>") for the read-only ROOT-level `viewer`
+# user. The real value lives only in the on-host Caddyfile, never in git.
+#
+#   tailscale serve --bg --https=443  8080      # hub        -> https://mkb.<tailnet>.ts.net/
+#   tailscale serve --bg --https=8443 8081      # surrealist -> https://mkb.<tailnet>.ts.net:8443/
+
+{
+	admin off
+	auto_https off
+}
+
+# ── hub: landing + topology + data explorer (→ HTTPS :443) ──
+:8080 {
+	encode gzip
+
+	# read-only DB query endpoint for the dashboards; Caddy injects viewer auth + ns/db
+	handle /sql* {
+		reverse_proxy mkb.your-tailnet.ts.net:8000 {
+			header_up Authorization "Basic __VIEWER_B64__"
+			header_up surreal-ns mkb
+			header_up surreal-db mkb
+		}
+	}
+	# DB websocket RPC (used by Surrealist); client authenticates itself
+	handle /rpc* {
+		reverse_proxy mkb.your-tailnet.ts.net:8000
+	}
+	handle {
+		root * /opt/mkb-web/hub
+		try_files {path} {path}/ /index.html
+		file_server
+	}
+}
+
+# ── Surrealist (own origin → HTTPS :8443; its assets use absolute paths) ──
+:8081 {
+	encode gzip
+	handle /rpc* {
+		reverse_proxy mkb.your-tailnet.ts.net:8000
+	}
+	handle {
+		root * /opt/mkb-web/surrealist
+		try_files {path} /index.html
+		file_server
+	}
+}

@@ -1,0 +1,19 @@
+# secrets — real creds live here, never commit
+.env
+# live MCP config holds the real tailnet password; mcp/config.json is the template
+.mcp.json
+
+# local working store (also lives outside the repo at ~/.mkb)
+/.mkb/
+*.db/
+
+# node / typescript (embed step)
+node_modules/
+dist/
+*.tsbuildinfo
+
+# surreal sql shell drops this in cwd
+history.txt
+
+# os cruft
+.DS_Store

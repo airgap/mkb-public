@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>MKB — Data</title>
+  <link rel="stylesheet" href="app.css" />
+</head>
+<body>
+  <main class="wrap">
+    <div class="explorer">
+      <nav class="tablist panel" id="tablist" style="padding:8px"></nav>
+      <section class="records" id="records"></section>
+    </div>
+  </main>
+
+  <script type="module">
+    import { renderNav, q, el } from "./db.js";
+    renderNav("data");
+
+    const idOnly = (x) => { const s = typeof x === "string" ? x : `${x?.tb}:${x?.id?.String ?? x?.id}`; return s; };
+    const esc = (s) => String(s ?? "").replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+    const md = (s) => esc(s)
+      .replace(/`([^`]+)`/g, "<code>$1</code>")
+      .replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>")
+      .replace(/\[([^\]]+)\]\((https?:[^)]+)\)/g, '<a href="$2" target="_blank">$1</a>');
+
+    const TABLES = {
+      project: { label: "projects", q: "SELECT *, tech FROM project ORDER BY name", render: (r) => card(r.name,
+        [pill(r.status, "accent"), ...(r.tech || []).map((t) => pill(t))], r.summary, r.id) },
+      note: { label: "notes", q: "SELECT *, project.name AS pname, concepts.name AS cnames FROM note ORDER BY created DESC",
+        render: (r) => card(r.title, [...(r.pname ? [pill(r.pname, "accent")] : []), ...(r.cnames || []).map((c) => pill(c, "cyan")), ...(r.tags || []).map((t) => pill("#" + t))], r.body, r.id, true) },
+      concept: { label: "concepts", q: "SELECT * FROM concept ORDER BY name", render: (r) => card(r.name, [pill(r.kind, "cyan")], r.description, r.id) },
+      host: { label: "hosts", q: "SELECT * FROM host ORDER BY name", render: (r) => card(r.name,
+        [pill(r.kind, "accent"), ...(r.os ? [pill(r.os)] : []), ...(r.addresses || []).map((a) => pill(a))], r.notes, r.id) },
+      service: { label: "services", q: "SELECT * FROM service ORDER BY name", render: (r) => card(r.name,
+        [...(r.port ? [pill(":" + r.port)] : []), ...(r.protocol ? [pill(r.protocol, "cyan")] : [])], null, r.id) },
+    };
+
+    function pill(text, cls = "") { return `<span class="pill ${cls}">${esc(text)}</span>`; }
+    function card(title, pills, body, id, markdown = false) {
+      const div = el("article", { class: "rec panel" });
+      div.innerHTML =
+        `<h4>${esc(title)}</h4>` +
+        (pills.length ? `<div class="meta">${pills.join("")}</div>` : "") +
+        (body ? `<div class="body">${markdown ? md(body) : esc(body)}</div>` : "") +
+        `<div class="rid" style="margin-top:10px">${esc(idOnly(id))}</div>`;
+      return div;
+    }
+
+    const tablist = document.getElementById("tablist");
+    const recBox = document.getElementById("records");
+    const buttons = {};
+
+    async function show(key) {
+      Object.values(buttons).forEach((b) => b.classList.remove("active"));
+      buttons[key].classList.add("active");
+      recBox.replaceChildren(el("div", { class: "muted", style: "padding:14px" }, "loading…"));
+      try {
+        const rows = await q(TABLES[key].q);
+        recBox.replaceChildren(...(rows.length ? rows.map(TABLES[key].render)
+          : [el("div", { class: "muted", style: "padding:14px" }, "no records")]));
+      } catch (e) { recBox.replaceChildren(el("div", { class: "err" }, e.message)); }
+    }
+
+    // build table list with live counts
+    for (const [key, def] of Object.entries(TABLES)) {
+      const b = el("button", { onclick: () => show(key) },
+        el("span", {}, def.label), el("span", { class: "c", id: "c-" + key }, "·"));
+      buttons[key] = b; tablist.append(b);
+      q(`SELECT count() FROM ${key} GROUP ALL`).then((r) => document.getElementById("c-" + key).textContent = r?.[0]?.count ?? 0).catch(() => {});
+    }
+    show("project");
+  </script>
+</body>
+</html>

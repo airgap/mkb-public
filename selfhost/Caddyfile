@@ -1,0 +1,27 @@
+# Self-contained hub server (plain HTTP on loopback; no TLS needed locally).
+# Serves the static hub and injects the read-only `viewer` user for /sql, so the
+# UI carries no credentials. {$MKB_VIEWER_B64} comes from the compose environment.
+{
+	admin off
+	auto_https off
+}
+
+:80 {
+	encode gzip
+
+	handle /sql* {
+		reverse_proxy surreal:8000 {
+			header_up Authorization "Basic {$MKB_VIEWER_B64}"
+			header_up surreal-ns mkb
+			header_up surreal-db mkb
+		}
+	}
+	handle /rpc* {
+		reverse_proxy surreal:8000
+	}
+	handle {
+		root * /srv/hub
+		try_files {path} {path}/ /index.html
+		file_server
+	}
+}

@@ -1,0 +1,17 @@
+{
+  "_comment": "Template. The live config Claude Code loads is .mcp.json (gitignored, holds the real password). Copy this, set SURREALDB_PASS, and place it as .mcp.json or in your Claude Desktop config.",
+  "mcpServers": {
+    "mkb": {
+      "command": "surrealmcp",
+      "args": ["start"],
+      "env": {
+        "SURREALDB_URL": "ws://mkb:8000/rpc",
+        "SURREALDB_NS": "mkb",
+        "SURREALDB_DB": "mkb",
+        "SURREALDB_USER": "root",
+        "SURREALDB_PASS": "<your-root-password>",
+        "SURREAL_MCP_AUTH_DISABLED": "true"
+      }
+    }
+  }
+}

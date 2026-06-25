@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>MKB — Knowledge Base</title>
+  <link rel="stylesheet" href="app.css" />
+</head>
+<body>
+  <main class="wrap">
+    <section class="hero">
+      <h1>MKB Knowledge Base</h1>
+      <p>Local, multi-model knowledge base over SurrealDB — network topologies as a
+         live graph, plus cross-project notes, concepts and projects. Served read-only
+         over the tailnet.</p>
+    </section>
+
+    <section class="stats" id="stats"></section>
+
+    <section class="cards">
+      <a class="card" href="topology.html">
+        <div class="ic">🕸️</div>
+        <h3>Topology map</h3>
+        <p>Interactive graph of hosts &amp; services — Tailscale mesh, who connects to
+           whom, what runs where. Drag, zoom, click for detail.</p>
+        <div class="go">open topology →</div>
+      </a>
+      <a class="card" href="data.html">
+        <div class="ic">📚</div>
+        <h3>Data explorer</h3>
+        <p>Browse projects, notes, concepts, hosts and services. Notes rendered with
+           their project, tags and linked concepts.</p>
+        <div class="go">open explorer →</div>
+      </a>
+      <a class="card" id="surrealist-card" href="#" target="_blank">
+        <div class="ic">⚡</div>
+        <h3>Surrealist</h3>
+        <p>The official SurrealDB GUI — full query editor, schema designer, record
+           explorer and graph view. Log in for read/write access.</p>
+        <div class="go">launch surrealist ↗</div>
+      </a>
+    </section>
+  </main>
+
+  <script type="module">
+    import { renderNav, qAll, el, SURREALIST_URL } from "./db.js";
+    renderNav("");
+    document.getElementById("surrealist-card").href = SURREALIST_URL;
+
+    const tables = [
+      ["host", "hosts"], ["service", "services"], ["note", "notes"],
+      ["project", "projects"], ["concept", "concepts"],
+    ];
+    const stats = document.getElementById("stats");
+    qAll(tables.map(([t]) => `SELECT count() FROM ${t} GROUP ALL;`).join("\n"))
+      .then((results) => {
+        results.forEach((r, i) => {
+          const n = r?.[0]?.count ?? 0;
+          stats.append(el("div", { class: "stat" },
+            el("div", { class: "n" }, String(n)),
+            el("div", { class: "l" }, tables[i][1])));
+        });
+      })
+      .catch((e) => { stats.append(el("div", { class: "err" }, "DB unreachable: " + e.message)); });
+  </script>
+</body>
+</html>

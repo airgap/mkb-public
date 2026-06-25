@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>MKB — Topology</title>
+  <link rel="stylesheet" href="app.css" />
+  <script src="vendor/cytoscape.min.js"></script>
+  <style>
+    body { height: 100%; display: flex; flex-direction: column; overflow: hidden; }
+    #stage { flex: 1; position: relative; min-height: 0; }
+    #cy { position: absolute; inset: 0; }
+    .float { position: absolute; background: rgba(20,25,38,.82); backdrop-filter: blur(8px);
+      border: 1px solid var(--border2); border-radius: 10px; }
+    #toolbar { top: 14px; left: 14px; display: flex; gap: 6px; padding: 6px; }
+    #toolbar button { background: var(--surface2); color: var(--muted); border: 1px solid var(--border);
+      border-radius: 7px; padding: 6px 11px; font: inherit; font-size: 12px; cursor: pointer; }
+    #toolbar button:hover { color: var(--text); border-color: var(--border2); }
+    #legend { bottom: 14px; left: 14px; padding: 12px 14px; font-size: 12px; max-width: 200px; }
+    #legend .row { display: flex; align-items: center; gap: 8px; margin: 4px 0; color: var(--muted); }
+    #legend .sw { width: 11px; height: 11px; border-radius: 3px; flex: none; }
+    #legend h5 { margin: 0 0 8px; font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--faint); }
+    #detail { top: 14px; right: 14px; width: 270px; padding: 0; display: none; overflow: hidden; }
+    #detail.show { display: block; }
+    #detail .hd { padding: 13px 16px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; }
+    #detail .hd b { font-size: 15px; }
+    #detail .hd .x { cursor: pointer; color: var(--faint); border: none; background: none; font-size: 18px; line-height: 1; }
+    #detail .bd { padding: 13px 16px; font-size: 13px; }
+    #detail .kv { display: grid; grid-template-columns: 78px 1fr; gap: 4px 10px; margin: 2px 0; }
+    #detail .kv .k { color: var(--faint); font-size: 11px; text-transform: uppercase; letter-spacing: .08em; padding-top: 2px; }
+    #detail .kv .v { color: var(--text); word-break: break-word; }
+    #err { position: absolute; inset: 0; display: grid; place-items: center; }
+  </style>
+</head>
+<body>
+  <main id="stage">
+    <div id="cy"></div>
+    <div id="toolbar" class="float">
+      <button id="relayout">⟳ relayout</button>
+      <button id="fit">⤢ fit</button>
+    </div>
+    <div id="legend" class="float"></div>
+    <aside id="detail" class="float"></aside>
+  </main>
+
+  <script type="module">
+    import { renderNav, q, qAll } from "./db.js";
+    renderNav("topology");
+
+    const rid = (x) => typeof x === "string" ? x : (x && x.tb != null ? `${x.tb}:${x.id?.String ?? x.id}` : String(x));
+    const KIND = {
+      workstation: "#ff3d8b", laptop: "#36e0d4", handheld: "#b98bff", phone: "#46d39a",
+      vps: "#ffb454", router: "#7aa2ff", nas: "#ff8a5c", container: "#9aa6bd",
+    };
+    const SERVICE = "#5d6880";
+
+    const style = [
+      { selector: "node", style: {
+        "label": "data(label)", "color": "#e7ebf3", "font-size": 12, "font-family": "ui-monospace, monospace",
+        "text-valign": "bottom", "text-margin-y": 6, "width": 34, "height": 34,
+        "border-width": 2, "border-color": "#0a0c11", "background-color": "#5d6880" } },
+      ...Object.entries(KIND).map(([k, c]) => ({ selector: `node.k-${k}`, style: { "background-color": c, "border-color": c, "border-opacity": .35 } })),
+      { selector: "node.service", style: { "shape": "round-rectangle", "background-color": SERVICE,
+        "border-color": "#36e0d4", "width": 30, "height": 22, "color": "#94a0b8" } },
+      { selector: "edge", style: { "width": 1.6, "line-color": "#34415c", "target-arrow-color": "#34415c",
+        "target-arrow-shape": "triangle", "curve-style": "bezier", "arrow-scale": .8,
+        "label": "data(label)", "font-size": 9, "font-family": "ui-monospace, monospace",
+        "color": "#5d6880", "text-rotation": "autorotate", "text-background-color": "#0a0c11",
+        "text-background-opacity": .7, "text-background-padding": 2 } },
+      { selector: "edge.runs", style: { "line-color": "#2b4a4a", "target-arrow-color": "#2b4a4a", "line-style": "dashed" } },
+      { selector: "edge.depends", style: { "line-style": "dotted", "line-color": "#5a3a5a" } },
+      { selector: ".dim", style: { "opacity": .18 } },
+      { selector: ".hi", style: { "border-color": "#fff", "border-opacity": 1, "line-color": "#ff3d8b", "target-arrow-color": "#ff3d8b", "color": "#e7ebf3", "z-index": 99 } },
+    ];
+
+    function legend() {
+      const used = new Set(window.__hostKinds || []);
+      const rows = [...Object.entries(KIND)].filter(([k]) => used.has(k))
+        .map(([k, c]) => `<div class="row"><span class="sw" style="background:${c}"></span>${k}</div>`).join("");
+      document.getElementById("legend").innerHTML =
+        `<h5>host kinds</h5>${rows}<div class="row"><span class="sw" style="background:${SERVICE};border:1px solid #36e0d4"></span>service</div>`;
+    }
+
+    function detail(d) {
+      const box = document.getElementById("detail");
+      const kv = (k, v) => v == null || v === "" ? "" : `<div class="kv"><span class="k">${k}</span><span class="v">${Array.isArray(v) ? v.join(", ") : v}</span></div>`;
+      let rows;
+      if (d.type === "host") rows = kv("kind", d.kind) + kv("os", d.os) + kv("addresses", d.addresses) + kv("notes", d.notes);
+      else if (d.type === "service") rows = kv("port", d.port) + kv("protocol", d.protocol);
+      else rows = kv("via", d.via) + kv("protocol", d.protocol) + kv("port", d.port) + kv("iface", d.iface);
+      box.innerHTML = `<div class="hd"><b>${d.label}</b><button class="x">×</button></div>` +
+        `<div class="bd"><div class="kv"><span class="k">id</span><span class="v mono" style="font-size:11px">${d.id}</span></div>${rows || '<span class="muted">—</span>'}</div>`;
+      box.classList.add("show");
+      box.querySelector(".x").onclick = () => box.classList.remove("show");
+    }
+
+    try {
+      const [hosts, services, conns, runs, deps] = await qAll(`
+        SELECT id, name, kind, os, addresses, notes FROM host;
+        SELECT id, name, port, protocol FROM service;
+        SELECT id, in, out, via, protocol, port, iface FROM connects_to;
+        SELECT id, in, out FROM runs;
+        SELECT id, in, out, note FROM depends_on;`);
+
+      window.__hostKinds = hosts.map((h) => h.kind);
+      const elements = [];
+      for (const h of hosts) elements.push({ data: { id: rid(h.id), label: h.name, type: "host", kind: h.kind, os: h.os, addresses: h.addresses, notes: h.notes }, classes: `k-${h.kind}` });
+      for (const s of services) elements.push({ data: { id: rid(s.id), label: s.name, type: "service", port: s.port, protocol: s.protocol }, classes: "service" });
+      for (const c of conns) elements.push({ data: { id: rid(c.id), source: rid(c.in), target: rid(c.out), label: c.via || "", type: "connects_to", via: c.via, protocol: c.protocol, port: c.port, iface: c.iface } });
+      for (const r of runs) elements.push({ data: { id: rid(r.id), source: rid(r.in), target: rid(r.out), label: "runs", type: "runs" }, classes: "runs" });
+      for (const dep of deps) elements.push({ data: { id: rid(dep.id), source: rid(dep.in), target: rid(dep.out), label: "depends", type: "depends_on", note: dep.note }, classes: "depends" });
+
+      const layout = { name: "cose", animate: true, animationDuration: 700, padding: 60, nodeRepulsion: 9000, idealEdgeLength: 110, nodeOverlap: 18 };
+      const cy = cytoscape({ container: document.getElementById("cy"), elements, style, layout, minZoom: .2, maxZoom: 3, wheelSensitivity: .25 });
+      legend();
+
+      cy.on("tap", "node, edge", (e) => {
+        const ele = e.target; detail(ele.data());
+        cy.elements().addClass("dim").removeClass("hi");
+        const nbh = ele.isNode() ? ele.closedNeighborhood() : ele.union(ele.connectedNodes());
+        nbh.removeClass("dim").addClass("hi");
+      });
+      cy.on("tap", (e) => { if (e.target === cy) { cy.elements().removeClass("dim hi"); document.getElementById("detail").classList.remove("show"); } });
+      document.getElementById("relayout").onclick = () => cy.layout(layout).run();
+      document.getElementById("fit").onclick = () => cy.animate({ fit: { padding: 60 }, duration: 400 });
+    } catch (e) {
+      document.getElementById("cy").insertAdjacentHTML("beforeend", `<div id="err"><div class="err">topology load failed: ${e.message}</div></div>`);
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,17 @@
+# Reference copy of /etc/systemd/system/surreal.service on the `mkb` host.
+# Creds come from /etc/mkb/surreal.env (mode 600: SURREAL_USER / SURREAL_PASS).
+[Unit]
+Description=SurrealDB (MKB) - tailnet only
+After=network-online.target tailscaled.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+EnvironmentFile=/etc/mkb/surreal.env
+ExecStart=/usr/local/bin/start-mkb-surreal
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,18 @@
+# Reference copy of /etc/systemd/system/caddy.service on the `mkb` host.
+[Unit]
+Description=Caddy (MKB web hub)
+After=network-online.target surreal.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+Environment=HOME=/root XDG_CONFIG_HOME=/root/.config XDG_DATA_HOME=/root/.local/share
+WorkingDirectory=/root
+ExecStart=/usr/local/bin/caddy run --config /etc/caddy/Caddyfile --adapter caddyfile
+ExecReload=/usr/local/bin/caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target
