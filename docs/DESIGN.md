@@ -470,6 +470,12 @@ browser ──HTTPS──► tailscale serve ──► Caddy (:8080 hub, :8081 s
   Caddyfile.
 - Surrealist is served at its **own origin** (`:8443`) because its build uses absolute asset
   paths (`/assets/...`) and breaks under a subpath.
+- Surrealist's web build is **gzip-static** — ~112 assets ship *only* as pre-compressed
+  `.gz` (the image relies on nginx `gzip_static`). A plain static server returns 404 for the
+  uncompressed names, so the no-Docker path (and any non-nginx server) must **decompress** the
+  build (`gunzip` every `.gz`) and let Caddy compress on the fly. The `mkb` deploy serves the
+  raw gzip-static build via Caddy without this, so its Surrealist is half-broken until
+  redeployed decompressed (the hub is unaffected).
 
 ### Gotchas hit
 
@@ -495,8 +501,10 @@ machine, independent of the tailnet host. Two paths (`selfhost/README.md`):
 - **Docker Compose** (`./setup.sh`) — `surreal` (SurrealKV named volume) + `surrealist` +
   `caddy`, all loopback-bound. `setup.sh` generates `.env` (random secrets), brings it up,
   applies schema, seeds once, and creates the read-only `viewer`. Idempotent.
-- **Native** (`./native/up.sh`) — surreal + caddy binaries on loopback, no Docker; Surrealist
-  via the desktop app.
+- **Native** (`./native/up.sh`) — **fully no-Docker**: downloads pinned surreal + caddy into
+  `~/.mkb-local/bin` and the decompressed Surrealist web build (a release asset) into
+  `~/.mkb-local/surrealist`, runs them on loopback. DB, hub, Surrealist (`:8443`), and MCP
+  (`scripts/mkb-mcp.mjs`) all run without Docker.
 
 Reuses the *same* `schema/`, `seed/`, and `web/hub/` as the tailnet deploy — the hub's
 Surrealist link became origin-relative (`${protocol}//${host}:8443/`) so the one UI works for

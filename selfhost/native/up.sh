@@ -1,15 +1,16 @@
 #!/usr/bin/env bash
 # Fully-local, self-contained MKB — NO Docker. Installs pinned surreal + caddy into
 # a local prefix ($STATE/bin), runs them on loopback, applies schema/seed. Linux/macOS.
-# Nothing is installed system-wide; remove $STATE to wipe everything. Surrealist isn't
-# bundled (needs Docker) — use the desktop app pointed at the local DB.
+# Nothing is installed system-wide; remove $STATE to wipe everything. Also downloads the
+# Surrealist web build and serves it in-browser at :8443 — no Docker anywhere.
 set -euo pipefail
 cd "$(dirname "$0")/.."                 # selfhost/
 REPO="$(cd .. && pwd)"
 STATE="${MKB_STATE:-$HOME/.mkb-local}"
 BIN="$STATE/bin"
-HUB_PORT="${HUB_PORT:-8080}"; SURREAL_PORT="${SURREAL_PORT:-8000}"
+HUB_PORT="${HUB_PORT:-8080}"; SURREAL_PORT="${SURREAL_PORT:-8000}"; SURREALIST_PORT="${SURREALIST_PORT:-8443}"
 SURREAL_VER="${SURREAL_VER:-v2.3.10}"; CADDY_VER="${CADDY_VER:-2.8.4}"
+SURREALIST_URL="${SURREALIST_URL:-https://github.com/airgap/mkb-public/releases/download/surrealist-web-3.9.3/surrealist-3.9.3-web.tar.gz}"
 mkdir -p "$BIN"
 export PATH="$BIN:$PATH"
 
@@ -37,6 +38,14 @@ if [ ! -x "$BIN/caddy" ]; then
   curl -fsSL "https://github.com/caddyserver/caddy/releases/download/v$CADDY_VER/caddy_${CADDY_VER}_${COS}_${ARCH}.tar.gz" \
     | tar -xz -C "$BIN" caddy
   chmod +x "$BIN/caddy"
+fi
+
+# ── Surrealist web build, served in-browser (optional, best-effort; MKB_NO_SURREALIST=1 to skip) ──
+if [ "${MKB_NO_SURREALIST:-0}" != "1" ] && [ ! -f "$STATE/surrealist/index.html" ]; then
+  echo "installing Surrealist web build -> $STATE/surrealist"
+  mkdir -p "$STATE/surrealist"
+  curl -fsSL "$SURREALIST_URL" | tar -xz -C "$STATE/surrealist" \
+    || { echo "  (Surrealist download failed — the hub still works; set MKB_NO_SURREALIST=1 to skip)"; rm -rf "$STATE/surrealist"; }
 fi
 
 # ── secrets (generated once) ──
@@ -94,19 +103,36 @@ cat > "$STATE/Caddyfile" <<EOF
 	}
 }
 EOF
+# Surrealist on its own port (own origin — its assets use absolute paths)
+if [ -f "$STATE/surrealist/index.html" ]; then
+  cat >> "$STATE/Caddyfile" <<EOF
+:$SURREALIST_PORT {
+	encode gzip
+	root * $STATE/surrealist
+	try_files {path} /index.html
+	file_server
+}
+EOF
+fi
 # restart caddy via explicit pid control (no admin API needed)
 [ -f "$STATE/caddy.pid" ] && kill "$(cat "$STATE/caddy.pid")" 2>/dev/null || true
 nohup caddy run --config "$STATE/Caddyfile" --adapter caddyfile >"$STATE/caddy.log" 2>&1 &
 echo $! > "$STATE/caddy.pid"
 for _ in $(seq 1 20); do curl -fsS "http://127.0.0.1:$HUB_PORT/" >/dev/null 2>&1 && break; sleep 0.3; done
 
+if [ -f "$STATE/surrealist/index.html" ]; then
+  SLINE="http://localhost:$SURREALIST_PORT/  (connect ws://localhost:$SURREAL_PORT/rpc, ns mkb, db mkb, user root)"
+else
+  SLINE="not installed — desktop app https://surrealist.app -> ws://localhost:$SURREAL_PORT/rpc"
+fi
+
 cat <<EOF
 
 MKB (fully local, no Docker) is up:
-  Hub: http://localhost:$HUB_PORT/
-  DB:  ws://localhost:$SURREAL_PORT/rpc   (root password in $STATE/env)
-  Binaries: $BIN  (surreal $SURREAL_VER, caddy $CADDY_VER — nothing installed system-wide)
-  Surrealist: desktop app https://surrealist.app -> ws://localhost:$SURREAL_PORT/rpc, ns mkb, db mkb
+  Hub:        http://localhost:$HUB_PORT/
+  Surrealist: $SLINE
+  DB:         ws://localhost:$SURREAL_PORT/rpc   (root password in $STATE/env)
+  Binaries:   $BIN  (surreal $SURREAL_VER, caddy $CADDY_VER — nothing installed system-wide)
   MCP (Claude Code, no Docker): scripts/mkb-mcp.mjs via node — see selfhost/mcp.json
   Stop: ./native/down.sh
 EOF

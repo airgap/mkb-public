@@ -1,36 +1,43 @@
 # Self-contained MKB
 
-A standalone MKB instance — SurrealDB + schema/seed + the hub UI — on one machine with its
-own local data, independent of the tailnet host. Two ways to run it; **the no-Docker path
-needs nothing pre-installed and uses no Docker at all** (DB, hub, *and* MCP).
+A standalone MKB instance — SurrealDB + schema/seed + the hub UI + Surrealist — on one
+machine with its own local data, independent of the tailnet host. Two ways to run it;
+**the no-Docker path needs nothing pre-installed and uses no Docker at all** — DB, hub,
+Surrealist, *and* MCP.
 
 Clone the repo first (the scripts read `../schema`, `../seed`, `../web/hub`).
 
 ## No Docker (fully self-contained)
 
-Downloads pinned `surreal` + `caddy` into `~/.mkb-local/bin` (a local prefix — no sudo,
-nothing system-wide), runs them on loopback, applies schema/seed. Linux/macOS; needs only
-`curl` + a shell.
+Downloads pinned `surreal` + `caddy` (and the Surrealist web build) into `~/.mkb-local`
+(a local prefix — no sudo, nothing system-wide), runs them on loopback, applies schema/seed.
+Linux/macOS; needs only `curl` + a shell.
 
 ```bash
 cd selfhost
-./native/up.sh       # installs surreal+caddy locally, starts DB + hub; data in ~/.mkb-local
+./native/up.sh       # installs surreal+caddy+Surrealist locally, starts everything
 ./native/down.sh     # stop
 ```
 
-Open **http://localhost:8080/** — the hub (stats, topology map, data explorer). Re-runnable
-(skips install/schema if already done). `rm -rf ~/.mkb-local` wipes binaries + data. Override
-`MKB_STATE` / `HUB_PORT` / `SURREAL_PORT` / `SURREAL_VER` / `CADDY_VER` via env.
+| | URL |
+| --- | --- |
+| **Hub** (stats, topology map, data explorer) | http://localhost:8080/ |
+| **Surrealist** (full GUI, in-browser) | http://localhost:8443/ |
+| **DB / MCP** | ws://localhost:8000/rpc |
 
-Surrealist (the full GUI) isn't bundled here — it ships only as a Docker image. Use the
-**desktop app** from https://surrealist.app pointed at `ws://localhost:8000/rpc` (ns `mkb`,
-db `mkb`, user `root` — password in `~/.mkb-local/env`). The hub covers topology + data
-browsing in-browser without it.
+Re-runnable (skips install/schema if already done). `rm -rf ~/.mkb-local` wipes binaries +
+data. Override `MKB_STATE` / `HUB_PORT` / `SURREALIST_PORT` / `SURREAL_PORT` / `SURREAL_VER` /
+`CADDY_VER` via env; `MKB_NO_SURREALIST=1` skips the Surrealist download.
+
+Surrealist is the official MIT-licensed web build, decompressed from its Docker image and
+served as plain static files (no Docker) — fetched once from this repo's releases
+(~33 MB). In Surrealist, add a connection: `ws://localhost:8000/rpc`, user `root` (password in
+`~/.mkb-local/env`), ns `mkb`, db `mkb`.
 
 ## Docker
 
-If you *do* have Docker, this adds **Surrealist in-browser** and uses containers instead of
-local binaries:
+Same result using containers instead of local binaries (Surrealist comes from its official
+image rather than the decompressed web build):
 
 ```bash
 cd selfhost
