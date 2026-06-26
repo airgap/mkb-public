@@ -107,5 +107,6 @@ MKB (fully local, no Docker) is up:
   DB:  ws://localhost:$SURREAL_PORT/rpc   (root password in $STATE/env)
   Binaries: $BIN  (surreal $SURREAL_VER, caddy $CADDY_VER — nothing installed system-wide)
   Surrealist: desktop app https://surrealist.app -> ws://localhost:$SURREAL_PORT/rpc, ns mkb, db mkb
+  MCP (Claude Code, no Docker): scripts/mkb-mcp.mjs via node — see selfhost/mcp.json
   Stop: ./native/down.sh
 EOF

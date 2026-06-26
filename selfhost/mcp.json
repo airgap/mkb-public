@@ -1,16 +1,15 @@
 {
-  "_comment": "MCP config for the self-contained local instance. Copy into your project as .mkb.json (or merge), set SURREALDB_PASS to SURREAL_PASS from selfhost/.env, then restart Claude Code. Needs the `surrealmcp` wrapper on PATH (scripts/surrealmcp-wrapper.sh) and `docker pull surrealdb/surrealmcp`.",
+  "_comment": "Docker-free MCP for the local instance — uses the zero-dep Node server scripts/mkb-mcp.mjs (needs Node 18+ or Bun; no Docker). Copy into your project (the repo root) as .mkb.json or merge, set SURREALDB_PASS to SURREAL_PASS from selfhost/.env (Docker) or ~/.mkb-local/env (native), then restart Claude Code. For the official surrealmcp via Docker instead, see ../mcp/config.json.",
   "mcpServers": {
     "mkb-local": {
-      "command": "surrealmcp",
-      "args": ["start"],
+      "command": "node",
+      "args": ["scripts/mkb-mcp.mjs"],
       "env": {
         "SURREALDB_URL": "ws://localhost:8000/rpc",
         "SURREALDB_NS": "mkb",
         "SURREALDB_DB": "mkb",
         "SURREALDB_USER": "root",
-        "SURREALDB_PASS": "<SURREAL_PASS from selfhost/.env>",
-        "SURREAL_MCP_AUTH_DISABLED": "true"
+        "SURREALDB_PASS": "<SURREAL_PASS from selfhost/.env or ~/.mkb-local/env>"
       }
     }
   }

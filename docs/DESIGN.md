@@ -306,6 +306,13 @@ Run the official SurrealMCP against the local instance so Claude Code gets MKB a
 Docker alternative if you don't want the binary on PATH: `surrealdb/surrealmcp:latest`
 with `--network host` so it can reach `localhost:8000`.
 
+**No-Docker option.** Because SurrealMCP ships *only* as a Docker image, environments
+without Docker (e.g. locked-down work machines) use `scripts/mkb-mcp.mjs` instead — a
+zero-dependency Node (or Bun) stdio MCP server that wraps SurrealDB's HTTP `/sql` and
+exposes a `query` tool. No Docker, no `npm install`. Config in `selfhost/mcp.json`
+(`command: node, args: [scripts/mkb-mcp.mjs]`). This is the MCP path for the fully-local
+`selfhost/native` setup.
+
 > **Install reality (surrealmcp v0.4.0).** SurrealMCP is *only*
 > distributed as the Docker image — not on crates.io, no GitHub release binary, and
 > `install.surrealdb.com/mcp` just fetches the generic `surreal` binary. So the actual
