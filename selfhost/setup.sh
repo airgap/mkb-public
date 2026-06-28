@@ -27,7 +27,7 @@ fi
 export MKB_VIEWER_B64="$B64"
 
 # ── 2. bring up services ──
-DC up -d
+DC up -d || { echo "ERROR: 'docker compose up' failed — a host port may be in use (HUB_PORT=$HUB_PORT, SURREALIST_PORT=$SURREALIST_PORT, SURREAL_PORT=$SURREAL_PORT). Edit selfhost/.env to free ports and re-run."; exit 1; }
 
 # ── 3. wait for surreal ──
 printf "waiting for surreal"
@@ -57,10 +57,10 @@ echo "viewer user ready"
 cat <<EOF
 
 MKB is up (self-contained):
-  Hub:        http://localhost:${HUB_PORT:-8080}/
+  Hub:        http://localhost:${HUB_PORT:-8800}/
   Surrealist: http://localhost:${SURREALIST_PORT:-8443}/
-              (add connection: ws://localhost:${SURREAL_PORT:-8000}/rpc, user root, ns mkb, db mkb)
-  DB / MCP:   ws://localhost:${SURREAL_PORT:-8000}/rpc
+              (add connection: ws://localhost:${SURREAL_PORT:-8802}/rpc, user root, ns mkb, db mkb)
+  DB / MCP:   ws://localhost:${SURREAL_PORT:-8802}/rpc
 
 Stop with ./teardown.sh   (add -v to also delete the data volume)
 MCP for Claude Code: see ./mcp.json

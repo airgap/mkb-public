@@ -8,7 +8,7 @@ cd "$(dirname "$0")/.."                 # selfhost/
 REPO="$(cd .. && pwd)"
 STATE="${MKB_STATE:-$HOME/.mkb-local}"
 BIN="$STATE/bin"
-HUB_PORT="${HUB_PORT:-8080}"; SURREAL_PORT="${SURREAL_PORT:-8000}"; SURREALIST_PORT="${SURREALIST_PORT:-8443}"
+HUB_PORT="${HUB_PORT:-8800}"; SURREAL_PORT="${SURREAL_PORT:-8802}"; SURREALIST_PORT="${SURREALIST_PORT:-8443}"
 SURREAL_VER="${SURREAL_VER:-v2.3.10}"; CADDY_VER="${CADDY_VER:-2.8.4}"
 SURREALIST_URL="${SURREALIST_URL:-https://github.com/airgap/mkb-public/releases/download/surrealist-web-3.9.3/surrealist-3.9.3-web.tar.gz}"
 mkdir -p "$BIN"
@@ -64,6 +64,8 @@ if ! curl -fsS "$END/health" >/dev/null 2>&1; then
     "surrealkv:$STATE/mkb.db" >"$STATE/surreal.log" 2>&1 &
   echo $! > "$STATE/surreal.pid"
   for _ in $(seq 1 40); do curl -fsS "$END/health" >/dev/null 2>&1 && break; sleep 0.5; done
+  curl -fsS "$END/health" >/dev/null 2>&1 \
+    || { echo "ERROR: surreal didn't start on port $SURREAL_PORT — is the port in use? See $STATE/surreal.log. Re-run with a free port, e.g. SURREAL_PORT=18802 ./native/up.sh"; exit 1; }
 fi
 
 # ── schema + seed (only on a fresh DB) + viewer (always, idempotent) ──
@@ -119,6 +121,8 @@ fi
 nohup caddy run --config "$STATE/Caddyfile" --adapter caddyfile >"$STATE/caddy.log" 2>&1 &
 echo $! > "$STATE/caddy.pid"
 for _ in $(seq 1 20); do curl -fsS "http://127.0.0.1:$HUB_PORT/" >/dev/null 2>&1 && break; sleep 0.3; done
+curl -fsS "http://127.0.0.1:$HUB_PORT/" >/dev/null 2>&1 \
+  || { echo "ERROR: the web server didn't start — a port may be in use (HUB_PORT=$HUB_PORT, SURREALIST_PORT=$SURREALIST_PORT). See $STATE/caddy.log; override the busy port and re-run, e.g. HUB_PORT=18800 ./native/up.sh"; exit 1; }
 
 if [ -f "$STATE/surrealist/index.html" ]; then
   SLINE="http://localhost:$SURREALIST_PORT/  (connect ws://localhost:$SURREAL_PORT/rpc, ns mkb, db mkb, user root)"

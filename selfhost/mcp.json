@@ -5,7 +5,7 @@
       "command": "node",
       "args": ["scripts/mkb-mcp.mjs"],
       "env": {
-        "SURREALDB_URL": "ws://localhost:8000/rpc",
+        "SURREALDB_URL": "ws://localhost:8802/rpc",
         "SURREALDB_NS": "mkb",
         "SURREALDB_DB": "mkb",
         "SURREALDB_USER": "root",

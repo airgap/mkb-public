@@ -21,9 +21,9 @@ cd selfhost
 
 | | URL |
 | --- | --- |
-| **Hub** (stats, topology map, data explorer) | http://localhost:8080/ |
+| **Hub** (stats, topology map, data explorer) | http://localhost:8800/ |
 | **Surrealist** (full GUI, in-browser) | http://localhost:8443/ |
-| **DB / MCP** | ws://localhost:8000/rpc |
+| **DB / MCP** | ws://localhost:8802/rpc |
 
 Re-runnable (skips install/schema if already done). `rm -rf ~/.mkb-local` wipes binaries +
 data. Override `MKB_STATE` / `HUB_PORT` / `SURREALIST_PORT` / `SURREAL_PORT` / `SURREAL_VER` /
@@ -31,7 +31,7 @@ data. Override `MKB_STATE` / `HUB_PORT` / `SURREALIST_PORT` / `SURREAL_PORT` / `
 
 Surrealist is the official MIT-licensed web build, decompressed from its Docker image and
 served as plain static files (no Docker) — fetched once from this repo's releases
-(~33 MB). In Surrealist, add a connection: `ws://localhost:8000/rpc`, user `root` (password in
+(~33 MB). In Surrealist, add a connection: `ws://localhost:8802/rpc`, user `root` (password in
 `~/.mkb-local/env`), ns `mkb`, db `mkb`.
 
 ## Docker
@@ -46,9 +46,9 @@ cd selfhost
 
 | | URL |
 | --- | --- |
-| Hub | http://localhost:8080/ |
+| Hub | http://localhost:8800/ |
 | Surrealist | http://localhost:8443/ |
-| DB | ws://localhost:8000/rpc |
+| DB | ws://localhost:8802/rpc |
 
 `./teardown.sh` stops it (`-v` also wipes the data volume). Idempotent; ports bind `127.0.0.1`
 only; passwords in `selfhost/.env`.

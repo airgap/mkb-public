@@ -25,7 +25,7 @@ services:
       - ../schema:/bootstrap/schema:ro
       - ../seed:/bootstrap/seed:ro
     ports:
-      - "127.0.0.1:${SURREAL_PORT:-8000}:8000"   # for Surrealist + the MCP wrapper
+      - "127.0.0.1:${SURREAL_PORT:-8802}:8000"   # for Surrealist + the MCP wrapper
     healthcheck:
       test: ["CMD", "/surreal", "is-ready", "--endpoint", "http://localhost:8000"]
       interval: 3s
@@ -50,7 +50,7 @@ services:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - ../web/hub:/srv/hub:ro
     ports:
-      - "127.0.0.1:${HUB_PORT:-8080}:80"
+      - "127.0.0.1:${HUB_PORT:-8800}:80"
     restart: unless-stopped
 
 volumes:
